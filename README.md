@@ -6,7 +6,7 @@ The [live backend](https://techstore-agent-api-production.up.railway.app) runs o
 
 ## Quick Demo
 
-In the TechStore agent, try these requests. Use the [fictional demo order credentials](DEMO_CREDENTIALS.md).
+Open the [published TechStore agent](https://yvudqmx56bkk.run.agentplace.io) and try these requests. Use the [fictional demo order credentials](DEMO_CREDENTIALS.md).
 
 | Ask the agent | Expected result |
 | --- | --- |
