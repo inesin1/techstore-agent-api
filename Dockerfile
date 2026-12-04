@@ -5,13 +5,13 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN corepack enable
 
 FROM dependencies AS build
-RUN --mount=type=cache,target=/root/.local/share/pnpm/store,sharing=locked pnpm install --frozen-lockfile
+RUN --mount=type=cache,id=s/6e69215c-5f53-46bd-a6a5-010f7fe64630-/root/.local/share/pnpm/store,target=/root/.local/share/pnpm/store,sharing=locked pnpm install --frozen-lockfile
 COPY tsconfig*.json ./
 COPY src ./src
 RUN pnpm build
 
 FROM dependencies AS production-dependencies
-RUN --mount=type=cache,target=/root/.local/share/pnpm/store,sharing=locked pnpm install --prod --frozen-lockfile
+RUN --mount=type=cache,id=s/6e69215c-5f53-46bd-a6a5-010f7fe64630-/root/.local/share/pnpm/store,target=/root/.local/share/pnpm/store,sharing=locked pnpm install --prod --frozen-lockfile
 
 FROM node:24-bookworm-slim AS runtime
 ENV NODE_ENV=production
