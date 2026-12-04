@@ -2,6 +2,33 @@
 
 TechStore is a fictional electronics store. Its read-only API lets a customer support agent check current stock and look up an order after verifying its access code.
 
+The [live backend](https://techstore-agent-api-production.up.railway.app) runs on Railway. The TechStore agent runs on Agentplace with GPT-6 Luna and calls the API through direct server-side HTTP tools. See [verified scenarios](TEST_RESULTS.md).
+
+## Quick Demo
+
+In the TechStore agent, try these requests. Use the [fictional demo order credentials](DEMO_CREDENTIALS.md).
+
+| Ask the agent | Expected result |
+| --- | --- |
+| “How many units of product 1 are in stock?” | Aster Wireless Headphones, 12 units available. |
+| “Is product 2 in stock?” | Out of stock. |
+| “Where is order 1003?” | The agent asks for the access code before sharing order details. |
+| “Check order 1003. My access code is demo-order-1003.” | Shipped. |
+
+The public health request needs no credentials. For stock and order requests, set `API_KEY` in your shell from the secret for the target deployment. For a local seeded demo, set `BASE_URL` to `http://localhost:3000` and use your local key.
+
+```sh
+BASE_URL=https://techstore-agent-api-production.up.railway.app
+curl -fsS "$BASE_URL/health"
+
+curl -fsS -H "Authorization: Bearer $API_KEY" \
+  "$BASE_URL/api/v1/products/1/stock"
+
+curl -fsS -H "Authorization: Bearer $API_KEY" \
+  -H 'X-Order-Access-Code: demo-order-1003' \
+  "$BASE_URL/api/v1/orders/1003/status"
+```
+
 ## Architecture
 
 NestJS separates product stock, order verification, database access, and shared HTTP controls into focused modules. Drizzle uses parameterized PostgreSQL queries and versioned SQL migrations. PostgreSQL enforces unique SKUs, nonnegative quantities, safe IDs, and the five order statuses. The seed transaction inserts exactly 10 products and 10 orders into an empty migrated database. Re-running it leaves existing rows, timestamps, and code hashes intact.
@@ -50,22 +77,7 @@ The service rejects missing or malformed required configuration at startup. Loca
 
 ## HTTP API
 
-Run the examples from the project directory with a configured local `.env`.
-
-```sh
-set -a
-. ./.env
-set +a
-
-curl -sS http://localhost:3000/health
-
-curl -sS -H "Authorization: Bearer $API_KEY" \
-  http://localhost:3000/api/v1/products/1/stock
-
-curl -sS -H "Authorization: Bearer $API_KEY" \
-  -H 'X-Order-Access-Code: demo-order-1003' \
-  http://localhost:3000/api/v1/orders/1003/status
-```
+The [OpenAPI document](openapi.json) describes the API contract.
 
 Product stock returns `productId`, `name`, `available`, and `quantity`. Zero stock is a successful response with `available: false`. A verified order returns `orderId`, `status`, `estimatedDelivery` as a date or `null`, and `updatedAt` as a UTC timestamp. Path IDs use canonical decimal notation and range from 1 through 9007199254740991.
 
@@ -94,13 +106,16 @@ To regenerate the checked-in contract, run `pnpm build` and `pnpm openapi:genera
 
 See the [Railway pre-deploy settings](https://docs.railway.com/deployments/pre-deploy-command), [environment variables](https://docs.railway.com/variables), and [Railway SSH](https://docs.railway.com/cli/ssh).
 
-## Connect an external AI agent
+## Agentplace integration
 
-1. Make the API reachable at its deployed HTTPS URL. Use the [OpenAPI document](openapi.json) to define two HTTP tools in a server-side Agentplace API connection. If the connection supports OpenAPI import, set the server to your deployed HTTPS URL. Otherwise configure the method, path, and headers directly. Confirm connection support in the [Agentplace Builder](https://agentplace.io/docs/integrations/connect-apps).
-2. Map `getProductStock` to `GET /api/v1/products/{id}/stock` with a required integer product ID. Map `getOrderStatus` to `GET /api/v1/orders/{id}/status` with a required integer order ID and an access code mapped to `X-Order-Access-Code`.
-3. Inject the Bearer key from server-side secret storage on both requests. Collect the order access code from the customer for the current lookup. Keep credentials out of tool descriptions, agent responses, and request logs.
-4. Instruct the agent to report only fields from a successful lookup. For `403 ACCESS_DENIED`, ask the customer to check the order ID and access code. For `401`, report an integration problem. For `429`, honor `Retry-After`. On `500`, report a temporary lookup failure and use the request ID if escalating.
-5. Run the manual scenarios in [TEST_RESULTS.md](TEST_RESULTS.md) against the isolated demo deployment.
+The GPT-6 Luna agent uses two HTTP tools configured directly in Agentplace. Both call the Railway backend over HTTPS and inject `Authorization: Bearer <API_KEY>` server-side from the platform's **Environment** settings.
+
+| Tool | Route | Inputs |
+| --- | --- | --- |
+| `getProductStock` | `GET /api/v1/products/{id}/stock` | Integer product ID |
+| `getOrderStatus` | `GET /api/v1/orders/{id}/status` | Integer order ID and customer-supplied access code sent in `X-Order-Access-Code` |
+
+The agent asks for the order access code and shares order details only after the backend verifies it. A failed lookup uses the same verification prompt for an unknown order and an incorrect code. Keep credentials out of tool descriptions, agent responses, and logs. Treat `401` as an integration problem, honor `Retry-After` on `429`, and use the request ID when escalating a `500`.
 
 ## Tests
 
@@ -114,4 +129,4 @@ docker compose --profile test up -d --wait test-db
 TEST_DATABASE_URL=postgresql://techstore:local-test-only@localhost:55433/techstore_test pnpm test:e2e
 ```
 
-With `TEST_DATABASE_URL` set, `pnpm test` runs both suites. Integration tests use Supertest and real PostgreSQL. They apply migrations and seed fixtures in a temporary database per run. GitHub Actions uses a dedicated PostgreSQL service. The local test service uses temporary storage. The suite checks the API contract and database failure handling. Railway deployment and live Agentplace conversations require separate validation.
+With `TEST_DATABASE_URL` set, `pnpm test` runs both suites. Integration tests use Supertest and real PostgreSQL. They apply migrations and seed fixtures in a temporary database per run. GitHub Actions uses a dedicated PostgreSQL service. See [test results](TEST_RESULTS.md) for automated coverage and live Agentplace verification.
